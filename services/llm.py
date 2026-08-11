@@ -1,70 +1,80 @@
-import google.generativeai as genai
+"""
+llm.py — Gemini API integration.
+Powers: claim extraction, classification, proof quote extraction, explanation, awareness.
+"""
+
+from google import genai
+from google.genai import types
 from config import GEMINI_API_KEY
 
-_model = None
+_client = None
 
 
-def _get_model():
-    global _model
-    if _model is None:
-        genai.configure(api_key=GEMINI_API_KEY)
-        _model = genai.GenerativeModel("gemini-1.5-flash")
-    return _model
+def _get_client():
+    global _client
+    if _client is None:
+        _client = genai.Client(api_key=GEMINI_API_KEY)
+    return _client
 
 
+def _generate(prompt: str) -> str:
+    """Single helper to call Gemini and return text."""
+    client = _get_client()
+    response = client.models.generate_content(
+        model="gemini-2.0-flash",
+        contents=prompt,
+    )
+    return response.text.strip()
+
+
+# ── Claim Extraction ───────────────────────────────────────────────────────
 def extract_main_claim(text: str) -> str:
-    """
-    Use Gemini to extract the single core factual claim from the input.
-    """
+    """Extract the single core factual claim from the input."""
     if not GEMINI_API_KEY:
-        # Fallback: return first sentence
         sentences = text.split(".")
         return sentences[0].strip() if sentences else text[:200]
 
     try:
-        model = _get_model()
-        prompt = f"""Extract the single most important factual claim from the following text.
-Return ONLY the claim itself as a short sentence. No explanation, no prefix.
-If the text contains no specific factual claim, return the main topic as a statement.
+        prompt = f"""Extract the single most important verifiable factual claim from this text.
+Return ONLY the claim as a short, clear sentence. No explanation, no prefix.
+If there is no specific claim, return the main subject/topic as a factual statement.
 
-Text:
-{text[:1500]}
+Text: {text[:1500]}
 
 Claim:"""
-        response = model.generate_content(prompt)
-        return response.text.strip()
+        return _generate(prompt)
     except Exception:
         sentences = text.split(".")
         return sentences[0].strip() if sentences else text[:200]
 
 
+# ── AI Classification ──────────────────────────────────────────────────────
 def classify_content(text: str, claim: str) -> dict:
     """
-    Use Gemini to classify whether the content is credible, misinformation, or uncertain.
-
-    Returns:
-        label      : "credible" | "misinformation" | "uncertain"
-        confidence : 0-100
-        reasoning  : short explanation string
+    Classify whether the content is credible, misinformation, or uncertain.
+    Also analyzes the writing style and intent.
     """
     if not GEMINI_API_KEY:
         return {"label": "uncertain", "confidence": 50, "reasoning": "AI classification unavailable."}
 
     try:
-        model = _get_model()
-        prompt = f"""You are a fact-checking AI. Analyze the following text and claim.
-Classify it as one of: credible, misinformation, or uncertain.
+        prompt = f"""You are a professional fact-checker. Analyze this text and claim carefully.
 
-Text: {text[:1000]}
+Text: {text[:1200]}
 Main Claim: {claim}
 
-Respond in this exact format:
+Consider:
+1. Does the text use manipulative/emotional language?
+2. Does it cite sources or present verifiable evidence?
+3. Does the claim align with established scientific/factual consensus?
+4. Is this from a credible journalistic or official source?
+
+Respond in EXACTLY this format:
 LABEL: [credible/misinformation/uncertain]
 CONFIDENCE: [0-100]
-REASONING: [one sentence explanation]"""
+REASONING: [one precise sentence]"""
 
-        response = model.generate_content(prompt)
-        raw = response.text.strip()
+        raw = _generate(prompt)
 
         label = "uncertain"
         confidence = 50
@@ -90,86 +100,171 @@ REASONING: [one sentence explanation]"""
         return {"label": "uncertain", "confidence": 50, "reasoning": "Classification failed."}
 
 
+# ── Proof Quote Extraction (KEY FEATURE) ──────────────────────────────────
+def extract_proof_quotes(claim: str, articles: list[dict]) -> list[dict]:
+    """
+    For each news article, use Gemini to extract the exact sentence(s) from
+    the article's title/description that directly supports or contradicts the claim.
+
+    This is the 'show me the exact line' feature.
+
+    Returns list of:
+        source     : outlet name
+        url        : article URL
+        date       : publication date
+        relation   : "SUPPORTS" | "CONTRADICTS" | "RELATED"
+        quote      : exact extracted sentence(s) as proof
+        explanation: one-line analysis
+    """
+    if not articles or not GEMINI_API_KEY:
+        return []
+
+    # Build compact article list for Gemini
+    article_texts = []
+    for i, art in enumerate(articles[:6]):
+        text = f"[{i+1}] Source: {art.get('source','?')} | Date: {art.get('date','?')}\nHeadline: {art.get('title','')}\nSummary: {art.get('description', art.get('summary', ''))[:300]}"
+        article_texts.append(text)
+
+    articles_block = "\n\n".join(article_texts)
+
+    try:
+        prompt = f"""You are TruthLens AI analyzing sources for a specific claim.
+
+CLAIM TO VERIFY: "{claim}"
+
+SOURCES FOUND:
+{articles_block}
+
+For each source above, analyze if it SUPPORTS, CONTRADICTS, or is RELATED to the claim.
+Extract the most relevant sentence or phrase from the source as direct proof.
+
+Respond for each source in EXACTLY this format:
+SOURCE[1]: SUPPORTS|CONTRADICTS|RELATED
+QUOTE[1]: [The exact key phrase or sentence from the source that serves as proof]
+REASON[1]: [One sentence explaining how this source relates to the claim]
+
+SOURCE[2]: ...
+QUOTE[2]: ...
+REASON[2]: ...
+
+Only include sources that are genuinely relevant. Skip irrelevant ones."""
+
+        raw = _generate(prompt)
+
+        # Parse the structured response
+        results = []
+        lines = raw.split("\n")
+
+        current = {}
+        for line in lines:
+            line = line.strip()
+            for i, art in enumerate(articles[:6], 1):
+                if line.startswith(f"SOURCE[{i}]:"):
+                    if current:
+                        results.append(current)
+                    relation = line.replace(f"SOURCE[{i}]:", "").strip().upper()
+                    current = {
+                        "source": art.get("source", "Unknown"),
+                        "url": art.get("url", ""),
+                        "date": art.get("date", ""),
+                        "relation": relation if relation in ("SUPPORTS", "CONTRADICTS", "RELATED") else "RELATED",
+                        "quote": "",
+                        "explanation": "",
+                    }
+                elif line.startswith(f"QUOTE[{i}]:") and current:
+                    current["quote"] = line.replace(f"QUOTE[{i}]:", "").strip()
+                elif line.startswith(f"REASON[{i}]:") and current:
+                    current["explanation"] = line.replace(f"REASON[{i}]:", "").strip()
+
+        if current and current.get("quote"):
+            results.append(current)
+
+        # Filter out empty quotes
+        return [r for r in results if r.get("quote")]
+
+    except Exception:
+        return []
+
+
+# ── Main Explanation ───────────────────────────────────────────────────────
 def generate_explanation(
     text: str,
     claim: str,
     verdict: str,
     score: float,
     fact_checks: list,
-    news_articles: list,
+    proof_quotes: list,
     suspicious_keywords: list,
     wiki_result: dict | None,
+    source_quality: float,
 ) -> str:
     """
-    Generate a human-readable explanation for the verdict using Gemini.
+    Generate a journalist-style explanation for the verdict.
+    References specific sources and quotes as proof.
     """
     if not GEMINI_API_KEY:
-        return f"Analysis complete. Credibility score: {score}/100. Verdict: {verdict}."
+        return f"Credibility score: {score}/100. Verdict: {verdict}."
 
-    # Build evidence context
-    fc_summary = ""
+    # Build context
+    fc_text = ""
     if fact_checks:
-        fc_lines = [
-            f"- {fc['publisher']}: rated '{fc['rating']}' — {fc['claim_text'][:100]}"
-            for fc in fact_checks[:3]
-        ]
-        fc_summary = "Fact-checks found:\n" + "\n".join(fc_lines)
+        fc_lines = [f"• {fc['publisher']} rated this claim as '{fc['rating']}'" for fc in fact_checks[:3]]
+        fc_text = "Fact-check database results:\n" + "\n".join(fc_lines)
     else:
-        fc_summary = "No direct fact-checks found."
+        fc_text = "No matching entries found in fact-check databases (Snopes, PolitiFact, Reuters Fact Check, AltNews)."
 
-    news_summary = ""
-    if news_articles:
-        news_lines = [
-            f"- {a['source']}: {a['title'][:80]}"
-            for a in news_articles[:3]
-        ]
-        news_summary = "News coverage:\n" + "\n".join(news_lines)
-    else:
-        news_summary = "No related news coverage found."
+    proof_text = ""
+    if proof_quotes:
+        contradicting = [p for p in proof_quotes if p["relation"] == "CONTRADICTS"]
+        supporting = [p for p in proof_quotes if p["relation"] == "SUPPORTS"]
+        if contradicting:
+            proof_text += f"Contradicting evidence from {len(contradicting)} source(s).\n"
+        if supporting:
+            proof_text += f"Supporting evidence from {len(supporting)} source(s).\n"
 
-    wiki_summary = ""
-    if wiki_result:
-        wiki_summary = f"Wikipedia context: {wiki_result['title']} — {wiki_result['summary'][:200]}"
-
-    keywords_summary = f"Suspicious language detected: {', '.join(suspicious_keywords)}" if suspicious_keywords else "No highly suspicious language detected."
+    wiki_text = f"Wikipedia context found: {wiki_result['title']}" if wiki_result else "No Wikipedia context found."
+    lang_text = f"Suspicious language detected: {', '.join(suspicious_keywords)}" if suspicious_keywords else "No manipulative language patterns detected."
+    quality_text = f"Average source quality of retrieved articles: {source_quality}/100."
 
     try:
-        model = _get_model()
-        prompt = f"""You are TruthLens AI, a misinformation detection system.
-Write a concise, factual explanation for why this content received a credibility score of {score}/100 and verdict: {verdict}.
+        prompt = f"""You are TruthLens, a professional AI fact-checker. Write a clear, direct analysis explaining this verdict.
 
-Claim analyzed: {claim}
+CLAIM: "{claim}"
+VERDICT: {verdict} (Score: {score}/100)
 
-Evidence gathered:
-{fc_summary}
-{news_summary}
-{wiki_summary}
-{keywords_summary}
+EVIDENCE GATHERED:
+{fc_text}
+{proof_text}
+{wiki_text}
+{lang_text}
+{quality_text}
 
-Write 3-4 bullet points explaining the verdict. Be specific. Cite the sources above.
-Start each bullet with a relevant emoji (✅ for supporting, ❌ for contradicting, ⚠️ for warning, 📰 for news, 📖 for wiki).
-Do not say "I" or "we". Be direct and factual."""
+Write 4-5 specific bullet points explaining WHY this verdict was reached.
+- Be specific and direct. Reference sources by name.
+- Use these emojis: ✅ for credibility signals, ❌ for red flags, ⚠️ for warnings, 📰 for news, 📖 for reference, 🔍 for analysis
+- Do NOT use "I" or "we". Do NOT be vague.
+- If the source is credible (BBC, Reuters etc.), mention it explicitly as evidence of credibility.
+- If misinformation, cite exactly what contradicts the claim."""
 
-        response = model.generate_content(prompt)
-        return response.text.strip()
+        return _generate(prompt)
     except Exception:
         return f"Credibility score: {score}/100. Verdict: {verdict}."
 
 
+# ── Awareness Message ──────────────────────────────────────────────────────
 def generate_awareness_message(verdict: str) -> str:
-    """Return an educational awareness message based on the verdict."""
     messages = {
         "LIKELY MISINFORMATION": (
-            "⚠️ Do not share this content. It shows strong indicators of misinformation. "
-            "Verify using multiple reliable sources like Reuters, BBC, or official government websites before believing or forwarding."
+            "⚠️ **Do not share this content.** Multiple sources indicate this claim is false or misleading. "
+            "Cross-check using Reuters, BBC, or official government sources before believing or forwarding."
         ),
         "INSUFFICIENT EVIDENCE": (
-            "🔍 No strong evidence was found to confirm or deny this claim. "
-            "Treat it with caution. Search for coverage on trusted news outlets and official sources before sharing."
+            "🔍 **Treat this with caution.** No strong evidence was found to confirm or deny this claim. "
+            "Search trusted news outlets and official sources before sharing."
         ),
         "LIKELY CREDIBLE": (
-            "✅ This content appears to be credible based on available evidence. "
-            "Always cross-check with the original source before sharing."
+            "✅ **This content appears credible** based on available evidence and source quality. "
+            "Always verify by checking the original source directly before sharing."
         ),
     }
     return messages.get(verdict, "Please verify this information using trusted sources before sharing.")
