@@ -24,7 +24,7 @@ from services.llm import (
 from scoring.credibility import calculate_credibility_score
 
 
-def analyze_content(raw_text: str) -> dict:
+def analyze_content(raw_text: str, custom_weights: dict = None) -> dict:
     """
     Full TruthLens proof pipeline.
 
@@ -82,6 +82,7 @@ def analyze_content(raw_text: str) -> dict:
         ai_label=classification["label"],
         news_coverage_score=combined_coverage_score,
         clickbait_score=suspicious["clickbait_score"],
+        weights=custom_weights,
     )
 
     # ── 12. Explanation ───────────────────────────────────────────────────

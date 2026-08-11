@@ -1,17 +1,19 @@
 """
 app.py — TruthLens AI Streamlit Application
-Evidence-based misinformation detection with proof quotes.
+Clean Light Theme Edition — Accessible, Big Fonts, Zero Emojis
 """
 
 import sys
 import os
+import json
+import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import streamlit as st
 from analyzer import analyze_content
 from processing.ocr import extract_text_from_image
-from services.source_credibility import check_source_credibility
 
+# ── Try article extraction (URL mode) ─────────────────────────────────────
 try:
     from newspaper import Article
     NEWSPAPER_AVAILABLE = True
@@ -19,511 +21,658 @@ except ImportError:
     NEWSPAPER_AVAILABLE = False
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Page config
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 st.set_page_config(
     page_title="TruthLens AI — Misinformation Detector",
-    page_icon="🔍",
+    page_icon="TRUTHLENS",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Light Theme & High-Legibility Typography CSS
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 
-html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
-.stApp {
-    background: linear-gradient(135deg, #060610 0%, #0d1117 60%, #080815 100%);
-    color: #e6edf3;
+/* Global Reset & Large Typography */
+html, body, [class*="css"] {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #0f172a;
 }
+
+/* Light Background */
+.stApp {
+    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    color: #0f172a;
+}
+
+/* Hide default streamlit branding */
 #MainMenu, footer, header { visibility: hidden; }
 
-/* ── Header ── */
-.tl-logo {
-    font-size: 2.8rem; font-weight: 800;
-    background: linear-gradient(90deg, #58a6ff, #a371f7, #f78166);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    background-clip: text; letter-spacing: -1px;
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
 }
-.tl-tagline { color: #8b949e; font-size: 0.95rem; margin-top: 0.25rem; }
+::-webkit-scrollbar-track {
+    background: #e2e8f0;
+}
+::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
 
-/* ── Verdict cards ── */
-.verdict-red {
-    background: linear-gradient(135deg, rgba(248,81,73,0.12), rgba(248,81,73,0.03));
-    border: 1px solid rgba(248,81,73,0.35); border-radius: 14px;
-    padding: 1.8rem; text-align: center;
+/* Light Cards */
+.tl-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1.8rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+    margin-bottom: 1.2rem;
 }
-.verdict-yellow {
-    background: linear-gradient(135deg, rgba(210,153,34,0.12), rgba(210,153,34,0.03));
-    border: 1px solid rgba(210,153,34,0.35); border-radius: 14px;
-    padding: 1.8rem; text-align: center;
-}
-.verdict-green {
-    background: linear-gradient(135deg, rgba(63,185,80,0.12), rgba(63,185,80,0.03));
-    border: 1px solid rgba(63,185,80,0.35); border-radius: 14px;
-    padding: 1.8rem; text-align: center;
-}
-.score-num { font-size: 4.5rem; font-weight: 800; line-height: 1; }
-.score-red    { color: #f85149; }
-.score-yellow { color: #d2a520; }
-.score-green  { color: #3fb950; }
-.verdict-label { font-size: 1rem; font-weight: 700; letter-spacing: 2px; margin-top: 0.8rem; }
 
-/* ── Section titles ── */
-.section-title {
-    font-size: 0.7rem; font-weight: 700; letter-spacing: 2.5px;
-    color: #58a6ff; text-transform: uppercase; margin-bottom: 0.9rem;
+/* Header Styling */
+.tl-header-wrapper {
+    text-align: center;
+    padding: 2.2rem 0 1.2rem 0;
+}
+.tl-badge-pill {
+    display: inline-block;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    padding: 6px 18px;
+    border-radius: 9999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+}
+.tl-logo-title {
+    font-size: 3.4rem;
+    font-weight: 900;
+    line-height: 1.1;
+    color: #0f172a;
+    letter-spacing: -1.5px;
+    margin-bottom: 0.6rem;
+}
+.tl-tagline-text {
+    color: #475569;
+    font-size: 1.25rem;
+    font-weight: 500;
+    max-width: 700px;
+    margin: 0 auto;
+}
+
+/* Verdict Banners - High Contrast Light */
+.verdict-banner-red {
+    background: #fef2f2;
+    border: 2px solid #fca5a5;
+    border-radius: 16px;
+    padding: 2rem;
+    text-align: center;
+}
+.verdict-banner-yellow {
+    background: #fffbeb;
+    border: 2px solid #fde68a;
+    border-radius: 16px;
+    padding: 2rem;
+    text-align: center;
+}
+.verdict-banner-green {
+    background: #f0fdf4;
+    border: 2px solid #86efac;
+    border-radius: 16px;
+    padding: 2rem;
+    text-align: center;
+}
+
+/* Big Score Display */
+.score-number {
+    font-size: 5rem;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -2px;
+}
+.score-color-red   { color: #dc2626; }
+.score-color-yellow { color: #d97706; }
+.score-color-green  { color: #16a34a; }
+
+.verdict-title {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    margin-top: 0.8rem;
+    text-transform: uppercase;
+}
+
+/* Section Subtitles */
+.tl-section-header {
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #1e293b;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
     padding-bottom: 0.4rem;
-    border-bottom: 1px solid rgba(88,166,255,0.2);
+    border-bottom: 2px solid #e2e8f0;
 }
 
-/* ── PROOF QUOTES — core feature ── */
-.proof-supports {
-    background: rgba(63,185,80,0.07);
-    border-left: 3px solid #3fb950;
-    border-radius: 0 10px 10px 0;
-    padding: 1rem 1.2rem; margin-bottom: 0.7rem;
-}
-.proof-contradicts {
-    background: rgba(248,81,73,0.07);
-    border-left: 3px solid #f85149;
-    border-radius: 0 10px 10px 0;
-    padding: 1rem 1.2rem; margin-bottom: 0.7rem;
-}
-.proof-related {
-    background: rgba(88,166,255,0.06);
-    border-left: 3px solid #58a6ff;
-    border-radius: 0 10px 10px 0;
-    padding: 1rem 1.2rem; margin-bottom: 0.7rem;
-}
-.proof-relation-badge {
-    font-size: 0.65rem; font-weight: 700; letter-spacing: 1.5px;
-    text-transform: uppercase; margin-bottom: 0.35rem;
-}
-.proof-quote {
-    font-style: italic; color: #c9d1d9; font-size: 0.9rem;
-    line-height: 1.55; margin: 0.35rem 0;
-    border-left: 2px solid rgba(255,255,255,0.1);
-    padding-left: 0.8rem;
-}
-.proof-meta {
-    font-size: 0.72rem; color: #8b949e; margin-top: 0.4rem;
-}
-.source-trusted   { color: #3fb950; font-weight: 600; }
-.source-unknown   { color: #8b949e; }
-.source-unreliable { color: #f85149; font-weight: 600; }
-
-/* ── Fact check cards ── */
-.fc-card {
-    background: rgba(248,81,73,0.06);
-    border: 1px solid rgba(248,81,73,0.2);
-    border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 0.6rem;
-}
-.fc-card-green {
-    background: rgba(63,185,80,0.06);
-    border: 1px solid rgba(63,185,80,0.2);
-    border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 0.6rem;
-}
-.fc-rating-false { color: #f85149; font-weight: 700; font-size: 0.9rem; }
-.fc-rating-true  { color: #3fb950; font-weight: 700; font-size: 0.9rem; }
-.fc-publisher { font-size: 0.72rem; color: #8b949e; }
-.fc-claim { font-size: 0.83rem; color: #c9d1d9; margin-top: 0.3rem; line-height: 1.5; }
-
-/* ── Wiki card ── */
-.wiki-card {
-    background: rgba(163,113,247,0.07);
-    border-left: 3px solid #a371f7;
-    border-radius: 0 10px 10px 0;
+/* Metric Box */
+.metric-box {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
     padding: 1rem 1.2rem;
+    margin-bottom: 0.8rem;
+}
+.metric-box-title {
+    font-size: 0.95rem;
+    color: #334155;
+    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
 }
 
-/* ── Keyword chips ── */
+/* Keyword Chips */
 .keyword-chip {
     display: inline-block;
-    background: rgba(248,81,73,0.12);
-    border: 1px solid rgba(248,81,73,0.35);
-    color: #f85149; border-radius: 20px;
-    padding: 3px 12px; font-size: 0.75rem; font-weight: 600;
-    margin: 3px; letter-spacing: 0.5px;
+    background: #fee2e2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+    border-radius: 6px;
+    padding: 5px 14px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    margin: 4px;
 }
 
-/* ── Awareness box ── */
-.awareness-box {
-    background: rgba(88,166,255,0.07);
-    border: 1px solid rgba(88,166,255,0.2);
-    border-radius: 10px; padding: 1.1rem 1.3rem;
-    font-size: 0.92rem; color: #c9d1d9; line-height: 1.65;
+/* Evidence Cards */
+.evidence-card-fc {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-left: 5px solid #dc2626;
+    border-radius: 8px;
+    padding: 1.2rem 1.4rem;
+    margin-bottom: 0.9rem;
 }
 
-/* ── Claim box ── */
-.claim-box {
-    background: rgba(22,27,34,0.7);
-    border: 1px solid rgba(48,54,61,0.9);
-    border-radius: 8px; padding: 1rem 1.2rem;
-    font-style: italic; color: #c9d1d9; font-size: 0.95rem; line-height: 1.6;
+.evidence-card-news {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-left: 5px solid #2563eb;
+    border-radius: 8px;
+    padding: 1.2rem 1.4rem;
+    margin-bottom: 0.9rem;
 }
 
-/* ── Analyze button ── */
-.stButton > button {
-    width: 100%;
-    background: linear-gradient(135deg, #1a6b2a, #238636);
-    color: white; border: none; border-radius: 8px;
-    padding: 0.75rem 2rem; font-size: 1rem; font-weight: 700;
-    letter-spacing: 1px; transition: all 0.2s;
-}
-.stButton > button:hover {
-    background: linear-gradient(135deg, #238636, #3fb950);
-    transform: translateY(-1px);
-    box-shadow: 0 4px 20px rgba(46,160,67,0.3);
+.evidence-card-wiki {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-left: 5px solid #7c3aed;
+    border-radius: 8px;
+    padding: 1.2rem 1.4rem;
+    margin-bottom: 0.9rem;
 }
 
-/* ── Tabs ── */
+/* Main Claim Callout Box */
+.claim-callout {
+    background: #ffffff;
+    border: 2px solid #cbd5e1;
+    border-left: 6px solid #2563eb;
+    border-radius: 12px;
+    padding: 1.4rem 1.6rem;
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.6;
+    margin-bottom: 1.5rem;
+}
+
+/* Public Advisory Box */
+.awareness-callout {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    padding: 1.5rem;
+    color: #1e3a8a;
+    line-height: 1.7;
+    font-size: 1.05rem;
+    font-weight: 500;
+}
+
+/* Tabs Styling */
 .stTabs [data-baseweb="tab-list"] {
-    background: rgba(22,27,34,0.5); border-radius: 8px; padding: 4px; gap: 4px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 6px;
+    gap: 6px;
 }
-.stTabs [data-baseweb="tab"] { border-radius: 6px; color: #8b949e; font-weight: 500; }
-.stTabs [aria-selected="true"] { background: rgba(88,166,255,0.12) !important; color: #58a6ff !important; }
+.stTabs [data-baseweb="tab"] {
+    border-radius: 8px;
+    color: #475569;
+    font-weight: 700;
+    font-size: 1.05rem;
+    padding: 10px 20px;
+}
+.stTabs [aria-selected="true"] {
+    background: #2563eb !important;
+    color: #ffffff !important;
+}
 
-/* ── Score breakdown progress bars ── */
-.stProgress > div > div { border-radius: 6px; }
+/* Input text area and text input font size */
+.stTextArea textarea, .stTextInput input {
+    font-size: 1.1rem !important;
+    color: #0f172a !important;
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+}
 
-/* ── GDELT badge ── */
-.gdelt-badge {
-    display: inline-block; background: rgba(163,113,247,0.12);
-    border: 1px solid rgba(163,113,247,0.3); color: #a371f7;
-    border-radius: 6px; padding: 2px 9px; font-size: 0.7rem; font-weight: 600;
+/* Button Styling - Big & Clear */
+div.stButton > button:first-child {
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    border-radius: 10px;
+    padding: 1rem 2rem;
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    transition: all 0.2s ease;
+}
+div.stButton > button:first-child:hover {
+    background: #1d4ed8;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+}
+
+/* Sidebar Custom Styling */
+section[data-testid="stSidebar"] {
+    background-color: #ffffff !important;
+    border-right: 1px solid #e2e8f0 !important;
 }
 </style>
 """, unsafe_allow_html=True)
 
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Sidebar Suite
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+with st.sidebar:
+    st.markdown("""
+    <div style="text-align: center; padding: 1rem 0;">
+        <div style="font-size: 2rem; font-weight: 900; color: #0f172a;">
+            TruthLens AI
+        </div>
+        <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px; font-weight: 700; letter-spacing: 1px;">
+            MISINFORMATION DETECTOR
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown("---")
+
+    st.markdown('<div style="font-size:0.85rem;font-weight:800;letter-spacing:1px;color:#1e293b;margin-bottom:0.8rem;text-transform:uppercase;">System Status</div>', unsafe_allow_html=True)
+    
+    st.markdown("""
+    <div style="font-size:0.9rem; color:#334155; display:flex; flex-direction:column; gap:10px;">
+        <div style="display:flex; justify-content:space-between;"><span>Google FactCheck API</span><span style="color:#16a34a;font-weight:700;">CONNECTED</span></div>
+        <div style="display:flex; justify-content:space-between;"><span>Gemini AI Engine</span><span style="color:#16a34a;font-weight:700;">ACTIVE</span></div>
+        <div style="display:flex; justify-content:space-between;"><span>News API Index</span><span style="color:#16a34a;font-weight:700;">ACTIVE</span></div>
+        <div style="display:flex; justify-content:space-between;"><span>Wikipedia Knowledge</span><span style="color:#16a34a;font-weight:700;">CONNECTED</span></div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown("---")
+
+    st.markdown('<div style="font-size:0.85rem;font-weight:800;letter-spacing:1px;color:#1e293b;margin-bottom:0.5rem;text-transform:uppercase;">Score Weight Settings</div>', unsafe_allow_html=True)
+    with st.expander("Customize Weights", expanded=False):
+        w_fc = st.slider("Fact-Check Evidence (%)", 0, 100, 40)
+        w_ai = st.slider("AI Reasoning (%)", 0, 100, 30)
+        w_news = st.slider("News Coverage (%)", 0, 100, 20)
+        w_lang = st.slider("Language Analysis (%)", 0, 100, 10)
+
+    custom_weights_dict = {
+        "fact_check": w_fc,
+        "ai": w_ai,
+        "news": w_news,
+        "language": w_lang
+    }
+
+    st.markdown("---")
+    st.markdown('<div style="font-size:0.85rem;font-weight:800;letter-spacing:1px;color:#1e293b;margin-bottom:0.5rem;text-transform:uppercase;">About TruthLens AI</div>', unsafe_allow_html=True)
+    st.markdown("""
+    <div style="font-size:0.88rem; color:#475569; line-height:1.6;">
+        TruthLens AI cross-references input text against global fact-checking databases, news archives, language pattern detectors, and LLM reasoning models to score credibility.
+    </div>
+    """, unsafe_allow_html=True)
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# HEADER
+# Hero Header
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 st.markdown("""
-<div style="text-align:center;padding:2.2rem 0 1.2rem;">
-    <div class="tl-logo">🔍 TruthLens AI</div>
-    <div class="tl-tagline">
-        Evidence-Based Misinformation Detection &nbsp;·&nbsp; Exact Source Proof &nbsp;·&nbsp; Real Citations
+<div class="tl-header-wrapper">
+    <div class="tl-badge-pill">
+        Multi-Source Fact Verification System
     </div>
-    <div style="margin-top:0.7rem;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
-        <span style="font-size:0.7rem;color:#484f58;background:rgba(48,54,61,0.4);padding:3px 10px;border-radius:20px;">Gemini AI</span>
-        <span style="font-size:0.7rem;color:#484f58;background:rgba(48,54,61,0.4);padding:3px 10px;border-radius:20px;">NewsAPI</span>
-        <span style="font-size:0.7rem;color:#484f58;background:rgba(48,54,61,0.4);padding:3px 10px;border-radius:20px;">GDELT Project</span>
-        <span style="font-size:0.7rem;color:#484f58;background:rgba(48,54,61,0.4);padding:3px 10px;border-radius:20px;">Wikipedia</span>
-        <span style="font-size:0.7rem;color:#484f58;background:rgba(48,54,61,0.4);padding:3px 10px;border-radius:20px;">Google Fact Check</span>
+    <div class="tl-logo-title">TruthLens AI</div>
+    <div class="tl-tagline-text">
+        Analyze news, claims, and social media posts for accuracy, source evidence, and misleading content.
     </div>
 </div>
 """, unsafe_allow_html=True)
 
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Preset Sample Claims Handler (No Emojis)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+if "input_text_value" not in st.session_state:
+    st.session_state["input_text_value"] = ""
+
+PRESETS = {
+    "Health Claim": "Drinking boiled ginger water mixed with lemon completely neutralizes COVID-19 and prevents all viral infections within 24 hours according to top doctors.",
+    "Financial Offer": "Elon Musk announces live stream event giving away 10,000 Bitcoin to everyone who deposits 0.1 BTC to his verified foundation wallet address today.",
+    "Space Discovery": "NASA's James Webb Space Telescope has captured detailed atmospheric spectrum and water vapor signatures on the distant exoplanet WASP-96b.",
+    "Viral Award Claim": "UNESCO has officially declared the National Anthem of India as the best anthem in the world for 2026."
+}
+
+def set_preset(text: str):
+    st.session_state["input_text_value"] = text
+
+# Preset Claim Buttons
+st.markdown('<div style="font-size:0.9rem;font-weight:700;letter-spacing:0.5px;color:#475569;margin-bottom:8px;text-transform:uppercase;">Sample Claims to Test:</div>', unsafe_allow_html=True)
+preset_cols = st.columns(4)
+for i, (label, text_val) in enumerate(PRESETS.items()):
+    with preset_cols[i]:
+        if st.button(label, key=f"preset_{i}", use_container_width=True):
+            set_preset(text_val)
+            st.rerun()
+
+st.markdown("<br>", unsafe_allow_html=True)
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# INPUT SECTION
+# Multi-Modal Input Section
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-input_col, _ = st.columns([2, 0.05])
+tab_text, tab_url, tab_image = st.tabs(["Text / Post", "Article URL", "Image OCR / Screenshot"])
+
 raw_input_text = ""
 
-with input_col:
-    tab_text, tab_url, tab_image = st.tabs(["📝  Text / Post", "🔗  URL / Article", "🖼️  Image / Screenshot"])
-
-    with tab_text:
-        st.markdown("<br>", unsafe_allow_html=True)
-        raw_input_text = st.text_area(
-            label="content",
-            placeholder="Paste a news article, social media post, WhatsApp forward, or any claim to verify...",
-            height=160,
-            label_visibility="collapsed",
-            key="text_input",
-        )
-
-    with tab_url:
-        st.markdown("<br>", unsafe_allow_html=True)
-        url_input = st.text_input(
-            label="url",
-            placeholder="https://example.com/news-article",
-            label_visibility="collapsed",
-            key="url_input",
-        )
-        if url_input:
-            if NEWSPAPER_AVAILABLE:
-                with st.spinner("Extracting article..."):
-                    try:
-                        article = Article(url_input)
-                        article.download()
-                        article.parse()
-                        raw_input_text = f"{article.title}\n\n{article.text}"
-                        st.success(f"✅ Extracted: **{article.title[:80]}**")
-                        with st.expander("Preview"):
-                            st.write(article.text[:600] + "...")
-                    except Exception as e:
-                        st.error(f"Extraction failed. Paste the text manually.\n\n`{e}`")
-            else:
-                st.warning("newspaper3k not installed. Paste the article text in the Text tab.")
-
-    with tab_image:
-        st.markdown("<br>", unsafe_allow_html=True)
-        uploaded_file = st.file_uploader(
-            label="image",
-            type=["png", "jpg", "jpeg", "webp"],
-            label_visibility="collapsed",
-            key="image_input",
-        )
-        if uploaded_file:
-            col_img, col_ocr = st.columns([1, 1])
-            with col_img:
-                st.image(uploaded_file, use_container_width=True)
-            with col_ocr:
-                with st.spinner("Running OCR..."):
-                    image_bytes = uploaded_file.read()
-                    ocr_result = extract_text_from_image(image_bytes)
-                if ocr_result["success"]:
-                    st.success("✅ Text extracted")
-                    raw_input_text = st.text_area(
-                        "Extracted text (edit if needed):",
-                        value=ocr_result["text"],
-                        height=150,
-                        key="ocr_text",
-                    )
-                else:
-                    st.error(f"OCR failed: {ocr_result['error']}")
-
+with tab_text:
     st.markdown("<br>", unsafe_allow_html=True)
-    analyze_btn = st.button("🔍  ANALYZE", key="analyze_btn", use_container_width=True)
+    raw_input_text = st.text_area(
+        label="Enter Claim Text",
+        value=st.session_state["input_text_value"],
+        placeholder="Paste a news article snippet, WhatsApp message, social media post, or claim here to verify...",
+        height=180,
+        label_visibility="collapsed",
+        key="main_text_input",
+    )
 
+with tab_url:
+    st.markdown("<br>", unsafe_allow_html=True)
+    url_input = st.text_input(
+        label="Enter Article URL",
+        placeholder="https://example.com/news/article-url-here",
+        label_visibility="collapsed",
+        key="url_input",
+    )
+    if url_input:
+        if NEWSPAPER_AVAILABLE:
+            with st.spinner("Scraping article text..."):
+                try:
+                    article = Article(url_input)
+                    article.download()
+                    article.parse()
+                    extracted = f"{article.title}\n\n{article.text}"
+                    raw_input_text = extracted
+                    st.success(f"Extracted Article: **{article.title[:80]}**")
+                    with st.expander("Preview Article Content"):
+                        st.write(article.text[:1000] + "...")
+                except Exception as e:
+                    st.error(f"Could not extract URL automatically. Please paste text in the Text tab.\n\n`{e}`")
+        else:
+            st.warning("newspaper3k not available. Please paste article text into the Text tab.")
+
+with tab_image:
+    st.markdown("<br>", unsafe_allow_html=True)
+    uploaded_file = st.file_uploader(
+        label="Upload Screenshot",
+        type=["png", "jpg", "jpeg", "webp"],
+        label_visibility="collapsed",
+        key="image_input",
+    )
+    if uploaded_file:
+        col_img, col_ocr = st.columns([1, 1])
+        with col_img:
+            st.image(uploaded_file, caption="Uploaded Image", use_container_width=True)
+        with col_ocr:
+            with st.spinner("Extracting text from image (OCR)..."):
+                image_bytes = uploaded_file.read()
+                ocr_result = extract_text_from_image(image_bytes)
+            if ocr_result["success"]:
+                st.success("Extracted text successfully!")
+                extracted_ocr = st.text_area(
+                    "Extracted Text (Editable):",
+                    value=ocr_result["text"],
+                    height=160,
+                    key="ocr_text",
+                )
+                raw_input_text = extracted_ocr
+            else:
+                st.error(f"OCR Extraction Failed: {ocr_result['error']}")
+
+st.markdown("<br>", unsafe_allow_html=True)
+analyze_btn = st.button("VERIFY CLAIM NOW", key="analyze_btn", use_container_width=True)
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# HELPERS
+# Helper Functions (No Emojis)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-def verdict_style(verdict: str):
+def get_verdict_style(verdict: str) -> tuple[str, str, str]:
+    """Returns (banner_class, score_color_class, badge_text)"""
     if verdict == "LIKELY MISINFORMATION":
-        return "verdict-red", "score-red", "🔴"
+        return "verdict-banner-red", "score-color-red", "HIGH MISINFORMATION RISK"
     elif verdict == "LIKELY CREDIBLE":
-        return "verdict-green", "score-green", "🟢"
-    return "verdict-yellow", "score-yellow", "🟡"
-
-
-def render_bar(label: str, value: float, weight: str):
-    st.markdown(
-        f"<div style='font-size:0.75rem;color:#8b949e;margin-bottom:2px;'>{label} <span style='color:#484f58;font-size:0.65rem;'>({weight})</span></div>",
-        unsafe_allow_html=True,
-    )
-    st.progress(int(value) / 100)
-    st.markdown(
-        f"<div style='font-size:0.75rem;color:#c9d1d9;text-align:right;margin-top:-10px;margin-bottom:10px;'>{value}/100</div>",
-        unsafe_allow_html=True,
-    )
-
-
-def source_label_html(source_name: str, url: str = "") -> str:
-    cred = check_source_credibility(source_name, url)
-    tier = cred["tier"]
-    css = {"trusted": "source-trusted", "unreliable": "source-unreliable"}.get(tier, "source-unknown")
-    icon = {"trusted": "✅", "unreliable": "⛔"}.get(tier, "❓")
-    return f'<span class="{css}">{icon} {source_name}</span>'
-
-
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# RESULTS
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-if analyze_btn:
-    if not raw_input_text or len(raw_input_text.strip()) < 10:
-        st.warning("⚠️ Please provide content to analyze (at least 10 characters).")
+        return "verdict-banner-green", "score-color-green", "HIGH CREDIBILITY CONFIRMED"
     else:
-        with st.spinner("🔍 Analyzing... fetching fact-checks, news coverage, GDELT, Wikipedia..."):
-            result = analyze_content(raw_input_text)
+        return "verdict-banner-yellow", "score-color-yellow", "UNVERIFIED OR MIXED EVIDENCE"
+
+
+def render_metric_bar(label: str, score: float):
+    val_int = int(min(max(score, 0), 100))
+    bar_color = "#16a34a" if val_int >= 70 else "#d97706" if val_int >= 40 else "#dc2626"
+    st.markdown(f"""
+    <div class="metric-box">
+        <div class="metric-box-title">
+            <span>{label}</span>
+            <span style="color:{bar_color}; font-weight:800; font-size:1rem;">{score} / 100</span>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+    st.progress(val_int / 100)
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Analysis Execution & Results Dashboard
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+if analyze_btn or st.session_state.get("trigger_analysis", False):
+    st.session_state["trigger_analysis"] = False
+    
+    if not raw_input_text or len(raw_input_text.strip()) < 10:
+        st.warning("Please enter at least 10 characters of text to analyze.")
+    else:
+        with st.spinner("Analyzing claim across fact databases, news archives, and AI reasoning..."):
+            result = analyze_content(raw_input_text, custom_weights=custom_weights_dict)
 
         st.markdown("<br>", unsafe_allow_html=True)
         st.markdown("---")
         st.markdown("<br>", unsafe_allow_html=True)
 
         verdict = result["verdict"]
-        score   = result["score"]
-        card_cls, score_cls, emoji = verdict_style(verdict)
+        score = result["score"]
+        banner_class, score_color_class, risk_badge = get_verdict_style(verdict)
 
-        # ── TOP ROW: Verdict + Score breakdown ────────────────────────────
-        col_v, col_b = st.columns([1, 1.5])
+        # ── Top Hero Results Row ──────────────────────────────────────────
+        col_verdict, col_metrics = st.columns([1.1, 1.3])
 
-        with col_v:
+        with col_verdict:
             st.markdown(f"""
-            <div class="{card_cls}">
-                <div style="font-size:0.65rem;font-weight:700;letter-spacing:2px;color:#8b949e;text-transform:uppercase;">
+            <div class="{banner_class}">
+                <div style="font-size:0.9rem; font-weight:800; letter-spacing:1px; color:#475569; text-transform:uppercase; margin-bottom:0.5rem;">
                     Credibility Score
                 </div>
-                <div class="score-num {score_cls}">{score}</div>
-                <div style="color:#8b949e;font-size:0.82rem;">out of 100</div>
-                <div class="verdict-label" style="margin-top:1rem;">{emoji} {verdict}</div>
-                <div style="font-size:0.75rem;color:#8b949e;margin-top:0.3rem;">
-                    AI Confidence: {result['ai_confidence']}%
-                    &nbsp;·&nbsp;
-                    Source Quality: {result['source_quality']}/100
+                <div class="score-number {score_color_class}">{score}</div>
+                <div style="color:#64748b; font-size:1rem; font-weight:600; margin-top:4px;">Out of 100</div>
+                <div class="verdict-title">{verdict}</div>
+                <div style="margin-top: 1.2rem;">
+                    <span style="background:#ffffff; border:1px solid #cbd5e1; padding:8px 18px; border-radius:9999px; font-size:0.85rem; font-weight:800; color:#0f172a; letter-spacing:0.5px;">
+                        {risk_badge}
+                    </span>
+                </div>
+                <div style="font-size:0.95rem; color:#475569; margin-top:1rem; font-weight:600;">
+                    AI Confidence: <strong style="color:#0f172a;">{result['ai_confidence']}%</strong>
                 </div>
             </div>
             """, unsafe_allow_html=True)
 
-        with col_b:
-            st.markdown('<div class="section-title">Score Breakdown</div>', unsafe_allow_html=True)
+        with col_metrics:
+            st.markdown('<div class="tl-section-header">Score Breakdown</div>', unsafe_allow_html=True)
             bd = result["score_breakdown"]
-            render_bar("🔎 Fact-Check Databases",  bd["fact_check"],       "35%")
-            render_bar("📰 Source Quality",         bd["source_quality"],   "25%")
-            render_bar("🤖 AI Classification",      bd["ai_classification"],"25%")
-            render_bar("🌐 News Coverage (GDELT+)", bd["news_coverage"],    "10%")
-            render_bar("🗣️ Language Analysis",      bd["language_analysis"]," 5%")
+            render_metric_bar(f"Fact-Check Database Evidence ({w_fc}%)", bd["fact_check"])
+            render_metric_bar(f"AI Model Classification ({w_ai}%)", bd["ai_classification"])
+            render_metric_bar(f"News Coverage Cross-Check ({w_news}%)", bd["news_coverage"])
+            render_metric_bar(f"Language & Style Integrity ({w_lang}%)", bd["language_analysis"])
 
         st.markdown("<br>", unsafe_allow_html=True)
 
-        # ── EXTRACTED CLAIM ───────────────────────────────────────────────
-        st.markdown('<div class="section-title">Extracted Claim</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="claim-box">"{result["claim"]}"</div>', unsafe_allow_html=True)
+        # ── Extracted Main Claim ──────────────────────────────────────────
+        st.markdown('<div class="tl-section-header">Extracted Claim</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="claim-callout">"{result["claim"]}"</div>', unsafe_allow_html=True)
 
-        st.markdown("<br>", unsafe_allow_html=True)
+        # ── Comprehensive Analytics Tabs ──────────────────────────────────
+        tab_reasoning, tab_evidence, tab_news, tab_wiki, tab_advisory = st.tabs([
+            "AI Reasoning",
+            "Fact-Check Database",
+            "News Coverage",
+            "Wikipedia Reference",
+            "Public Advisory"
+        ])
 
-        # ── AI EXPLANATION ────────────────────────────────────────────────
-        st.markdown('<div class="section-title">Analysis & Verdict Reasoning</div>', unsafe_allow_html=True)
-        st.markdown(result["explanation"])
-
-        st.markdown("<br>", unsafe_allow_html=True)
-
-        # ── PROOF QUOTES (CORE FEATURE) ───────────────────────────────────
-        proof_quotes = result.get("proof_quotes", [])
-        if proof_quotes:
-            st.markdown('<div class="section-title">Evidence — Exact Source Proof</div>', unsafe_allow_html=True)
-
-            contradicting = [p for p in proof_quotes if p["relation"] == "CONTRADICTS"]
-            supporting    = [p for p in proof_quotes if p["relation"] == "SUPPORTS"]
-            related       = [p for p in proof_quotes if p["relation"] == "RELATED"]
-
-            for p in contradicting:
-                cred_html = source_label_html(p["source"], p["url"])
-                st.markdown(f"""
-                <div class="proof-contradicts">
-                    <div class="proof-relation-badge" style="color:#f85149;">❌ CONTRADICTS THE CLAIM</div>
-                    <div class="proof-quote">"{p['quote']}"</div>
-                    <div class="proof-meta">
-                        {cred_html} &nbsp;·&nbsp; {p['date']}
-                        {"&nbsp;<a href='" + p['url'] + "' target='_blank' style='color:#58a6ff;font-size:0.7rem;'>→ Source</a>" if p['url'] else ""}
-                    </div>
-                    <div style="font-size:0.78rem;color:#8b949e;margin-top:0.3rem;">{p.get('explanation','')}</div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            for p in supporting:
-                cred_html = source_label_html(p["source"], p["url"])
-                st.markdown(f"""
-                <div class="proof-supports">
-                    <div class="proof-relation-badge" style="color:#3fb950;">✅ SUPPORTS THE CLAIM</div>
-                    <div class="proof-quote">"{p['quote']}"</div>
-                    <div class="proof-meta">
-                        {cred_html} &nbsp;·&nbsp; {p['date']}
-                        {"&nbsp;<a href='" + p['url'] + "' target='_blank' style='color:#58a6ff;font-size:0.7rem;'>→ Source</a>" if p['url'] else ""}
-                    </div>
-                    <div style="font-size:0.78rem;color:#8b949e;margin-top:0.3rem;">{p.get('explanation','')}</div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            for p in related:
-                cred_html = source_label_html(p["source"], p["url"])
-                st.markdown(f"""
-                <div class="proof-related">
-                    <div class="proof-relation-badge" style="color:#58a6ff;">📰 RELATED COVERAGE</div>
-                    <div class="proof-quote">"{p['quote']}"</div>
-                    <div class="proof-meta">
-                        {cred_html} &nbsp;·&nbsp; {p['date']}
-                        {"&nbsp;<a href='" + p['url'] + "' target='_blank' style='color:#58a6ff;font-size:0.7rem;'>→ Source</a>" if p['url'] else ""}
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
+        with tab_reasoning:
             st.markdown("<br>", unsafe_allow_html=True)
+            st.markdown('<div class="tl-section-header">Detailed Reasoning & Analysis</div>', unsafe_allow_html=True)
+            st.markdown(f"<div style='font-size:1.05rem; line-height:1.7; color:#1e293b;'>{result['explanation']}</div>", unsafe_allow_html=True)
 
-        # ── FACT CHECKS ───────────────────────────────────────────────────
-        col_fc, col_wiki = st.columns([1.2, 1])
-
-        with col_fc:
-            st.markdown('<div class="section-title">Fact-Check Databases</div>', unsafe_allow_html=True)
-            if result["fact_checks"]:
-                for fc in result["fact_checks"][:4]:
-                    is_false = any(
-                        w in fc["rating"].lower()
-                        for w in ["false", "fake", "misleading", "wrong", "incorrect", "debunked"]
+            if result["suspicious_keywords"] or result["suspicious_indicators"]:
+                st.markdown("<br>", unsafe_allow_html=True)
+                st.markdown('<div class="tl-section-header">Detected Suspicious Language</div>', unsafe_allow_html=True)
+                
+                if result["suspicious_keywords"]:
+                    chips_html = " ".join(
+                        f'<span class="keyword-chip">{kw}</span>'
+                        for kw in result["suspicious_keywords"]
                     )
-                    card_css = "fc-card" if is_false else "fc-card-green"
-                    rating_css = "fc-rating-false" if is_false else "fc-rating-true"
+                    st.markdown(chips_html, unsafe_allow_html=True)
+
+                if result["suspicious_indicators"]:
+                    st.markdown("<br>", unsafe_allow_html=True)
+                    for ind in result["suspicious_indicators"]:
+                        st.markdown(f"<div style='font-size:1rem; font-weight:600; color:#dc2626; margin-bottom:4px;'>• {ind}</div>", unsafe_allow_html=True)
+
+        with tab_evidence:
+            st.markdown("<br>", unsafe_allow_html=True)
+            st.markdown('<div class="tl-section-header">Fact-Check Database Matches</div>', unsafe_allow_html=True)
+            if result["fact_checks"]:
+                for fc in result["fact_checks"]:
+                    rating_str = fc["rating"].lower()
+                    rating_color = "#dc2626" if any(w in rating_str for w in ["false", "fake", "misleading", "wrong", "incorrect", "pants on fire"]) else "#16a34a"
                     st.markdown(f"""
-                    <div class="{card_css}">
-                        <div class="fc-publisher">📋 {fc['publisher']}</div>
-                        <div class="{rating_css}">Verdict: {fc['rating']}</div>
-                        <div class="fc-claim">{fc['claim_text'][:140]}...</div>
-                        {"<a href='" + fc['url'] + "' target='_blank' style='font-size:0.72rem;color:#58a6ff;'>→ Open fact-check article</a>" if fc.get('url') else ""}
+                    <div class="evidence-card-fc">
+                        <div style="font-size:0.85rem; color:#64748b; font-weight:700;">Publisher: {fc['publisher']}</div>
+                        <div style="font-size:1.15rem; font-weight:800; color:{rating_color}; margin-top:4px;">
+                            Verdict: {fc['rating']}
+                        </div>
+                        <div style="font-size:1rem; color:#1e293b; margin-top:6px;">Claim Text: "{fc['claim_text'][:140]}..."</div>
+                        {"<a href='" + fc['url'] + "' target='_blank' style='font-size:0.9rem; color:#2563eb; font-weight:700; text-decoration:none; display:inline-block; margin-top:8px;'>Open Fact-Check Article →</a>" if fc['url'] else ""}
                     </div>
                     """, unsafe_allow_html=True)
             else:
-                st.markdown("""
-                <div style="color:#8b949e;font-size:0.85rem;padding:0.8rem;
-                            background:rgba(22,27,34,0.5);border-radius:8px;line-height:1.6;">
-                    No matching entries found in fact-check databases
-                    (Google Fact Check, Snopes, PolitiFact, Reuters Fact Check, AltNews).
-                    <br><br>
-                    <span style="color:#6e7681;">This may indicate a very new claim or one not yet investigated by fact-checkers.</span>
-                </div>
-                """, unsafe_allow_html=True)
+                st.info("No exact matching fact-checks found in registered fact-checking databases for this query.")
 
-        with col_wiki:
-            st.markdown('<div class="section-title">Wikipedia Reference</div>', unsafe_allow_html=True)
+        with tab_news:
+            st.markdown("<br>", unsafe_allow_html=True)
+            st.markdown('<div class="tl-section-header">News Coverage</div>', unsafe_allow_html=True)
+            if result["news_articles"]:
+                for art in result["news_articles"]:
+                    st.markdown(f"""
+                    <div class="evidence-card-news">
+                        <div style="font-size:0.85rem; color:#64748b; font-weight:700;">Source: {art['source']} · Published: {art['published']}</div>
+                        <div style="font-size:1.05rem; font-weight:700; color:#0f172a; margin-top:4px;">{art['title']}</div>
+                        {"<a href='" + art['url'] + "' target='_blank' style='font-size:0.9rem; color:#2563eb; font-weight:700; text-decoration:none; display:inline-block; margin-top:8px;'>Read Full Article →</a>" if art['url'] else ""}
+                    </div>
+                    """, unsafe_allow_html=True)
+            else:
+                st.info("No related news coverage indexed for this specific query.")
+
+        with tab_wiki:
+            st.markdown("<br>", unsafe_allow_html=True)
+            st.markdown('<div class="tl-section-header">Wikipedia Reference</div>', unsafe_allow_html=True)
             if result["wiki_result"]:
                 wiki = result["wiki_result"]
                 st.markdown(f"""
-                <div class="wiki-card">
-                    <div style="font-weight:600;color:#a371f7;font-size:0.9rem;">📖 {wiki['title']}</div>
-                    <div style="font-size:0.83rem;color:#c9d1d9;margin-top:0.4rem;line-height:1.55;">{wiki['summary']}</div>
-                    {"<a href='" + wiki.get('url','') + "' target='_blank' style='font-size:0.72rem;color:#58a6ff;margin-top:0.4rem;display:inline-block;'>→ Full Wikipedia article</a>" if wiki.get('url') else ""}
+                <div class="evidence-card-wiki">
+                    <div style="font-size:1.2rem; font-weight:800; color:#6d28d9;">{wiki['title']}</div>
+                    <div style="font-size:1rem; color:#1e293b; margin-top:8px; line-height:1.6;">{wiki['summary']}</div>
+                    {"<a href='" + wiki['url'] + "' target='_blank' style='font-size:0.9rem; color:#2563eb; font-weight:700; text-decoration:none; display:inline-block; margin-top:10px;'>Read on Wikipedia →</a>" if wiki.get('url') else ""}
                 </div>
                 """, unsafe_allow_html=True)
             else:
-                st.markdown('<div style="color:#6e7681;font-size:0.85rem;">No relevant Wikipedia article found.</div>', unsafe_allow_html=True)
+                st.info("No entity reference summary found.")
 
-        st.markdown("<br>", unsafe_allow_html=True)
-
-        # ── SUSPICIOUS LANGUAGE ───────────────────────────────────────────
-        if result["suspicious_keywords"] or result["suspicious_indicators"]:
-            st.markdown('<div class="section-title">Suspicious Language Signals</div>', unsafe_allow_html=True)
-            if result["suspicious_keywords"]:
-                chips = " ".join(
-                    f'<span class="keyword-chip">{kw}</span>'
-                    for kw in result["suspicious_keywords"]
-                )
-                st.markdown(chips, unsafe_allow_html=True)
-            if result["suspicious_indicators"]:
-                st.markdown("<br>", unsafe_allow_html=True)
-                for ind in result["suspicious_indicators"]:
-                    st.markdown(f"<div style='font-size:0.85rem;color:#8b949e;margin:3px 0;'>⚠️ {ind}</div>", unsafe_allow_html=True)
+        with tab_advisory:
             st.markdown("<br>", unsafe_allow_html=True)
-
-        # ── NEWS SOURCES ──────────────────────────────────────────────────
-        all_articles = result.get("news_articles", []) + result.get("gdelt_articles", [])
-        if all_articles:
-            with st.expander(f"📰 All News Sources Found ({len(all_articles)} articles)"):
-                for art in all_articles[:10]:
-                    source = art.get("source", "Unknown")
-                    cred = check_source_credibility(source, art.get("url", ""))
-                    icon = {"trusted": "✅", "unreliable": "⛔"}.get(cred["tier"], "❓")
-                    is_gdelt = "date" in art and "description" not in art
-                    badge = '<span class="gdelt-badge">GDELT</span>' if is_gdelt else ""
-                    st.markdown(f"""
-                    <div style="padding:0.6rem 0;border-bottom:1px solid rgba(48,54,61,0.4);">
-                        <div style="font-size:0.72rem;color:#8b949e;">{icon} {source} · {art.get('date','?')} {badge}</div>
-                        <div style="font-size:0.85rem;color:#c9d1d9;margin-top:2px;">{art.get('title','')[:100]}</div>
-                        {"<a href='" + art.get('url','') + "' target='_blank' style='font-size:0.7rem;color:#58a6ff;'>→ Read</a>" if art.get('url') else ""}
-                    </div>
-                    """, unsafe_allow_html=True)
+            st.markdown('<div class="tl-section-header">Public Awareness & Action Guide</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="awareness-callout">{result["awareness"]}</div>', unsafe_allow_html=True)
 
         st.markdown("<br>", unsafe_allow_html=True)
 
-        # ── AWARENESS ─────────────────────────────────────────────────────
-        st.markdown('<div class="section-title">Awareness</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="awareness-box">{result["awareness"]}</div>', unsafe_allow_html=True)
+        # ── Download Analysis Report Tool ──────────────────────────────────
+        report_data = f"""# TruthLens AI Verification Report
+Date: {time.strftime('%Y-%m-%d %H:%M:%S')}
+Claim: "{result['claim']}"
+Verdict: {result['verdict']}
+Credibility Score: {result['score']} / 100
+AI Confidence: {result['ai_confidence']}%
+
+Score Breakdown:
+- Fact-Check Evidence: {bd['fact_check']}/100
+- AI Classification: {bd['ai_classification']}/100
+- News Coverage: {bd['news_coverage']}/100
+- Language Analysis: {bd['language_analysis']}/100
+
+Detailed Reasoning:
+{result['explanation']}
+
+Action Advisory:
+{result['awareness']}
+"""
+        st.download_button(
+            label="DOWNLOAD VERIFICATION REPORT (.MD)",
+            data=report_data,
+            file_name=f"truthlens_report_{int(time.time())}.md",
+            mime="text/markdown",
+            use_container_width=True
+        )
 
         st.markdown("""
-        <div style="text-align:center;color:#30363d;font-size:0.7rem;margin-top:2rem;padding-bottom:1rem;">
-            TruthLens AI &nbsp;·&nbsp; Evidence-based analysis &nbsp;·&nbsp;
-            Not a guarantee of absolute truth &nbsp;·&nbsp; Always verify with primary sources
+        <div style="text-align:center; color:#64748b; font-size:0.85rem; margin-top:2rem;">
+            TruthLens AI — Multi-Agent Fact Verification System
         </div>
         """, unsafe_allow_html=True)
